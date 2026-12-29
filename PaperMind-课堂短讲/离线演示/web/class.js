@@ -118,7 +118,7 @@ function recalc(){
 $('eval').onclick=()=>{recalc();$('results').showModal()};
 $('redo').onclick=()=>{recalc();$('redo').textContent='已重新计算';setTimeout(()=>$('redo').textContent='重新计算',1200)};
 
-const slideTitles=["PaperMind 实拍数学试卷的题目切分与反馈闭环","实拍试卷的版面难点","第一版由 YOLO 画框，OCR 读字","第一版读出了 78 × 101，却漏掉了题目框","题目检测的历次改进与测试结果","最终版让文字行也能独立生成题目框","同一张试卷上，融合模型把两道题分开了","从第一版到最终版，mAP50 提高 8.98 个百分点","数据闭环从 30 页冷启动开始","上报漏检后，标注员可以直接修改预测框","轻量模型三轮复训后，反馈组 mAP50 达到 42.97%","两组的检测差距约有 88% 来自答题区","标注量相同时，两组检测成绩接近","从一条标注追溯到模型版本","同一份反馈用于复训，只有一版通过发布校验","三折训练让模型见到更多错框","新增 882 页试卷，迁移收益有限"];
+const slideTitles=["PaperMind 实拍数学试卷的题目切分与反馈闭环","实拍试卷的版面难点","第一版由 YOLO 画框，OCR 读字","第一版读出了 78 × 101，却漏掉了题目框","题目检测的历次改进与测试结果","最终版：文字行独立生成题目框后合并","同一张试卷上，融合模型把两道题分开了","从第一版到最终版，mAP50 提高 8.98 个百分点","从一次纠错到下一轮训练","上报漏检后，标注员可以直接修改预测框","轻量模型三轮复训后，反馈组 mAP50 达到 42.97%","两组的检测差距约有 88% 来自答题区","标注量相同时，两组检测成绩接近","从一条标注追溯到模型版本","同一份反馈用于复训，只有一版通过发布校验","三折训练让模型见到更多错框","新增 882 页试卷，迁移收益有限","反馈处理与模型发布流程"];
 // Offline slide show. Keep model state and the current presentation position in one tab.
 let slideNumber=1;
 slideTitles.forEach((t,i)=>$('jump').append(new Option((i<11?'':'答疑 ')+(i+1)+'　'+t,String(i+1))));
@@ -126,6 +126,7 @@ $('jump').onchange=()=>{if($('jump').value)go(+$('jump').value);$('jump').value=
 
 function go(n){
  slideNumber=Math.min(slideTitles.length,Math.max(n,1));
+ $('projectCode').hidden=slideNumber!==1;
  $('projection').src='web/slides/s-'+slideNumber+'.png';
  $('projection').alt=slideTitles[slideNumber-1];$('folio').textContent=slideNumber<=11?slideNumber+' / 11':('答疑 '+slideNumber+' / '+slideTitles.length);
  $('backSlide').disabled=slideNumber===1;
@@ -144,7 +145,7 @@ function hideShow(){
 async function demo(){
  if(slideNumber===2){showDense();return}
  if(slideNumber===8){$('eval').click();return}
- if(slideNumber===9||slideNumber===10){openReview({sample:'051'});return}
+ if(slideNumber===9||slideNumber===10){openReview({sample:'051',wide:1});return}
  if(slideNumber===11||slideNumber===14){openReplay();return}
  const example=slideNumber===4?'start':slideNumber===7?'raw':null;
  if(example)slideNumber+=1;

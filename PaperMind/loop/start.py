@@ -27,7 +27,7 @@ if __name__=='__main__':
         pid=project('课堂复核');attach(pid)
         print(APP,'标注平台',LS,'本机私密登录信息见 .loop-private/login.json。仅使用 USERNAME 和 PASSWORD，请勿发送此文件。',flush=True)
         if '--classroom' in sys.argv:
-            subprocess.run(['open','-a','Google Chrome','http://127.0.0.1:18084/demo?review=051&wide=1#p10'],check=True)
+            subprocess.run(['open','-a','Google Chrome','http://127.0.0.1:18084/demo#show'],check=True)
         elif '--no-browser' not in sys.argv:webbrowser.open(APP)
         while children and all(p.poll() is None for p in children):time.sleep(3)
     except KeyboardInterrupt:pass

@@ -104,3 +104,10 @@ tbody tr:last-child{font-weight:700;color:var(--jade);background:var(--pale)}
 #jump option{background:white;color:#15254b}
 @media(max-width:770px){.slidebar{gap:4px;justify-content:center;flex-wrap:wrap}#startover{display:none}#jump{font-size:13px;width:66px;padding:4px 6px}}
 @media(max-width:430px){#deck[open]{grid-template-rows:minmax(0,1fr) 76px}.slidebar{gap:5px}}
+
+/* Anchor the code link to the slide, including when the window is letterboxed. */
+#slideArea{width:100%;height:100%;min-width:0;min-height:0;container-type:size;display:grid;place-items:center}
+#slideFrame{position:relative;width:min(100cqw,177.777778cqh);aspect-ratio:16/9}
+#projection{display:block;position:absolute;inset:0}
+#projectCode{position:absolute;left:4.35%;top:82.8%;width:29.2%;height:6.1%;border-radius:4px}
+#projectCode:hover,#projectCode:focus-visible{background:#154cb514;outline:2px solid #1646ab}
