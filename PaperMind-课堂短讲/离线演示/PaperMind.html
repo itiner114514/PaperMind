@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>PaperMind 课堂演示</title>
+<link rel="stylesheet" href="web/style.css">
+</head>
+<body>
+<header>
+ <div class="brand"><svg width="34" height="34" viewBox="0 0 36 36" fill="none" aria-hidden="true"><path d="M7 10h16l6 6v17H7z" fill="#96dfc7"/><path d="M4 3h15l7 7v18H4z" stroke="#096954" fill="white" stroke-width="2.6" stroke-linejoin="round"/><path d="M18 3v8h8M9 16h12M9 21h8" stroke="#096954" stroke-width="2.3" stroke-linejoin="round"/></svg>PaperMind <span>数学试卷解析</span></div>
+ <div class="nav"><button id="play" title="放映或返回讲解（P）">课堂放映</button><button id="eval">复算测试指标</button><button id="integrated">闭环演示</button><button id="queue">复核队列 <b id="pending">0</b></button><button class="green" id="pick">导入图片</button></div>
+ <input id="file" hidden type="file" accept="image/png,image/jpeg,image/webp">
+</header>
+<main>
+ <aside class="left">
+  <div class="rail"><div class="spread"><h2>试卷库</h2><small>21 页</small></div>
+   <div class="tabs" id="split"><button data-id="test">测试集 11</button><button data-id="train">训练集 10</button></div></div>
+  <nav id="pages" aria-label="选择真实试卷"></nav>
+  <footer>ExamOCRBench 数学子集<br>本机离线运行，图片不上传</footer>
+ </aside>
+ <section class="viewer" id="drop">
+  <div class="topbar"><div class="tabs" id="views"><button data-id="plain">原图</button><button data-id="raw">YOLO</button><button data-id="primary">融合</button><button data-id="truth">标注</button><button id="beginView" data-id="start" hidden>第一版</button></div>
+  <div class="viewTools"><button id="focus">放大计算题</button><button id="zoom">放大查看</button></div></div>
+  <div id="surface"><canvas id="page" aria-label="试卷图像，点击切换大小"></canvas></div>
+  <div class="foot"><button id="prev" title="上一页（左方向键）" aria-label="上一页">←</button><div><strong id="pname">正在读取试卷</strong><small id="dims"></small></div><button id="next" aria-label="下一页" title="下一页（右方向键）">→</button></div>
+ </section>
+ <aside class="right">
+  <div class="spread"><h2>解析方式</h2><small id="badge"></small></div>
+  <select id="method" aria-label="解析方式">
+   <option value="primary">完整模型回放</option>
+   <option value="raw">单独 YOLO 回放（1280）</option><option id="v1mode" value="start" hidden>第一版 V1 回放（896）</option>
+   <option value="live">YOLO 实时检测</option>
+   <option value="free">独立模型回放</option>
+  </select>
+  <p id="note"></p>
+  <div id="livePanel" hidden>
+   <button id="run" class="green">开始检测</button>
+   <label for="cutoff" class="spread">最低置信度<output id="percent">25%</output></label>
+   <input id="cutoff" type="range" min="5" max="95" value="25">
+  </div>
+  <div role="status" id="status" aria-live="polite"></div>
+  <hr>
+  <h2>区域对照</h2>
+  <div class="counts cap"><span>显示类别</span><span>预测</span><span>标注</span></div>
+  <div class="counts"><label><input type="checkbox" class="show" style="accent-color:#0561d4" checked>题目</label><b id="n0"></b><span id="g0"></span></div>
+  <div class="counts"><label><input type="checkbox" class="show" style="accent-color:#8532bd" checked>说明</label><b id="n1"></b><span id="g1"></span></div>
+  <div class="counts"><label><input type="checkbox" class="show" style="accent-color:#c95208" checked>答题区</label><b id="n2"></b><span id="g2"></span></div>
+  <div id="stats"></div>
+  <label id="labelrow"><input type="checkbox" id="labels">显示框标签与分数</label>
+  <div id="feedback"><button id="correct">正确</button><button id="flag">上报有误</button><button id="editPage" class="green" style="grid-column:1/-1">修正标注</button></div>
+  <div id="notice" role="status"></div>
+  <hr>
+  <button id="ocr" class="spread">查看识别文字 <span id="lines"></span></button>
+  <div class="actions"><button id="save">导出图片</button><button id="json">导出 JSON</button></div>
+  <p class="tip" id="tip"></p>
+ </aside>
+</main>
+<dialog id="reader"><div class="spread"><h2>OCR 文字</h2><button id="close">关闭</button></div><p>逐行输出，手写和公式请对照原卷核实。</p><pre id="text"></pre></dialog>
+<dialog id="report"><form id="reportForm">
+ <div class="spread"><h2>提交复核任务</h2><button type="button" data-close>取消</button></div>
+ <p id="who"></p><label for="typ">错误类型</label>
+ <select id="typ"><option>题目拆分</option><option>题目合并</option><option>漏检</option><option>误检</option><option>边界偏差</option><option>文字错误</option><option>其他</option></select>
+ <label for="fix">位置或改正内容（选填）</label>
+ <textarea id="fix" maxlength="500" placeholder="例如，第一行的乘法和分数题应分开框"></textarea>
+ <p>保留原图、模型版本和整页预测快照。测试页只供审计，禁止回流训练。</p>
+ <button id="submitTask" class="green">加入本机复核队列</button>
+ </form></dialog>
+ <dialog id="jobs">
+ <div class="spread"><h2>本机复核队列</h2><button data-close>关闭</button></div>
+ <p id="queueInfo"></p><div id="entries"></div>
+ <p>同图、同模型、同预测及同类错误合并上报。清除浏览器数据或移动文件可能使本地记录不可用。</p>
+ <button id="archive" class="green">导出待复核任务</button>
+ </dialog>
+ <dialog id="results">
+ <div class="spread"><h2>全量模型的 120 页测试结果</h2><button data-close>关闭</button></div>
+ <p>用全量预测的置信度和匹配记录现场复算。每类先按置信度排序，再用 101 个召回点计算 AP50，最后取三类均值。</p>
+ <table><thead><tr><th>区域</th><th>标注数</th><th>第一版</th><th>单独 YOLO</th><th>最终版</th></tr></thead><tbody id="metrics"></tbody></table>
+ <p id="basis"></p><p id="mergeNote"></p><button class="green" id="redo">重新计算</button>
+ </dialog>
+ <dialog id="crowded">
+ <div class="density">
+  <div id="exhibit"><div id="exam922"><img src="web/922.jpg" alt="对折的双栏数学卷 922"><div id="visibleLabels"></div></div></div>
+  <aside class="legend"><div class="spread"><span>测试卷 922</span><button data-close>回到放映</button></div>
+   <h2>一页有 94 个标注区域</h2>
+   <p>图文混排，许多空格只有一个字宽。每个空格都需要单独定位。</p>
+   <div id="labelFilters"><button data-kind="0">题目　23</button><button data-kind="1">说明　8</button><button data-kind="2">答题区　63</button></div>
+   <div class="two"><button id="allBoxes">全部标注</button><button id="noBoxes">只看原卷</button><button id="enlarge">放大试卷</button></div>
+   <p id="pageTotals"></p><p class="asideFoot">彩框是数据集的参考标注。点击类别可分别查看。</p>
+  </aside>
+ </div>
+</dialog>
+<dialog id="reproduce">
+ <div class="spread"><h2>轻量模型的三轮复训评估</h2><button data-close>回到放映</button></div>
+ <p>固定 120 页测试卷，根据逐页置信度和匹配记录，重新排序并计算各类 AP50。D0 是起点，R 随机补样，F 按模拟反馈选样。</p>
+ <table><thead><tr><th>版本</th><th>训练页</th><th>题目</th><th>说明</th><th>答题区</th><th>mAP50</th></tr></thead><tbody id="numbers"></tbody></table>
+ <p id="advantage"></p><button class="green" id="again">重新计算</button>
+</dialog>
+
+<dialog id="deck" aria-label="课堂放映">
+ <img id="projection" alt="课堂幻灯片">
+ <div class="slidebar">
+  <button id="startover" title="从头放映">首页</button><button id="backSlide">上一页</button>
+  <span id="folio" aria-live="polite"></span>
+  <button id="forwardSlide">下一页</button>
+  <button id="toDemo">试卷库</button><select id="jump" aria-label="跳转到指定幻灯片"><option value="">跳页</option></select><button id="expand">全屏</button>
+ </div></dialog>
+ <noscript>请完整解压后用 Chrome 或 Edge 打开，并启用 JavaScript。</noscript>
+<dialog id="reviewDialog" style="width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border:0;padding:0;border-radius:0">
+<iframe id="reviewFrame" title="试卷标注与复训" style="display:block;width:100%;height:100%;border:0"></iframe>
+<div hidden id="missing" style="margin:20vh auto;max-width:480px;padding:20px"><h2>请启动本机复核服务</h2><p>在课堂短讲目录中双击「启动联动演示.command」，再打开标注复核。</p><button id="retryReview">返回</button></div>
+</dialog>
+<script src="web/index.js"></script>
+<script src="web/evidence.js"></script>
+<script src="web/app.js"></script>
+<script src="web/audit.js"></script>
+<script src="web/history.js"></script>
+<script src="web/class.js"></script>
+<script src="web/bridge.js"></script>
+</body></html>

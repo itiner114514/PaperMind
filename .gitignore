@@ -1,0 +1,15 @@
+**/__pycache__/
+*.py[cod]
+.DS_Store
+.env*
+**/.loop-private/
+*.zip
+*.pptx
+*.pdf
+*.jpg
+*.png
+*.pt
+*.pdparams
+*.onnx
+.venv/
+.pytest_cache/

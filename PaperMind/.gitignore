@@ -1,0 +1,16 @@
+.venv/
+.ocr/
+.ruff_cache/
+.pytest_cache/
+__pycache__/
+data/
+vendor/
+models/*
+!models/sha256.txt
+artifacts/
+logs/
+.DS_Store
+
+.lsenv/
+.loop-private/
+output/

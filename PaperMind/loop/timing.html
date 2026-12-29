@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PaperMind · 试卷标注</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e9efee;color:#193438;font:15px/1.55 -apple-system,"PingFang SC",sans-serif}header,nav,.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+header{background:#123137;color:white;padding:10px 18px}header a{color:white;text-decoration:none}header strong{font:600 23px Georgia;margin-right:15px}
+#clock{margin-left:auto;display:flex;gap:12px;align-items:center;font-variant-numeric:tabular-nums}#time{font:600 22px ui-monospace,monospace;letter-spacing:1px}
+#phase{color:#b5e7da}nav{padding:9px 16px;background:white;border-bottom:1px solid #c8d5d3;gap:6px}
+button{font:inherit;border:1px solid #c5d4d1;border-radius:7px;cursor:pointer;background:white;color:#203d3e;padding:6px 11px;min-height:36px}
+button:hover{background:#edf4f4}button:disabled{opacity:.46;cursor:default}button[aria-pressed=true]{border-color:var(--c,#234451);color:white;background:var(--c,#234451)}
+button[data-tool]:before{content:'';display:inline-block;width:.7em;height:.7em;border:2px solid var(--c);border-radius:2px;margin-right:.43em}
+button[data-tool][aria-pressed=true]:before{border-color:currentColor}
+#submit{background:#cbf3df;color:#12392e;border:0;font-weight:bold;margin-left:12px;padding:8px 20px}
+#tools{position:sticky;top:0;z-index:3}#hint{margin:0;background:#f7fbfa;padding:6px 18px;font-size:14px;color:#3a5655}
+#hint.error{color:#b83722}#wrap{overflow:auto;max-height:calc(100dvh - var(--top,151px));padding:12px;outline:none}
+#page{position:relative;margin:auto;user-select:none;touch-action:none;box-shadow:0 1px 7px #172e3220;background:white}
+#sheet{display:block;width:100%;pointer-events:none}
+#overlay{position:absolute;inset:0;cursor:crosshair}
+.rect{position:absolute;outline:2px solid var(--c);background:color-mix(in srgb,var(--c) 7%,transparent);pointer-events:none}
+#overlay.select{cursor:default}#overlay.select .rect{pointer-events:auto;cursor:move}
+.rect.sel{outline:3px dashed var(--c);z-index:2}
+.handle{position:absolute;width:12px;height:12px;border:2px solid var(--c);background:white;transform:translate(-50%,-50%);border-radius:2px}
+.sep{width:1px;background:#c7d4d1;height:24px;margin:0 4px}#zoom{margin-left:auto}#count{font-size:13px;color:#4f6666;margin:0 6px}.danger{color:#aa4025}
+#message{margin:42px auto;max-width:620px;padding:0 18px}#message a{color:#085d65}
+@media(max-width:760px){header,nav{padding:6px 8px;gap:5px}header strong,.sep,#count{display:none}button{padding:4px 7px;font-size:13px}#hint{font-size:12px;padding:5px 8px}#time{font-size:16px}#submit{margin-left:3px;padding:4px 10px}}
+</style></head>
+<body>
+<div id="tools">
+<header><strong>PaperMind</strong><a href="/">‹ 实验清单</a><span id="name"></span><div id="clock"><span id="phase">未计时</span><span id="time">00:00</span></div><button disabled id="submit">提交</button></header>
+<nav id="nav">
+<button id="select" aria-pressed="false">选择 / 移动 V</button>
+<button data-tool="0" style="--c:#1462ce">题目 1</button>
+<button data-tool="1" style="--c:#ad5706">说明 2</button>
+<button data-tool="2" style="--c:#08785e">答题区 3</button>
+<div class="sep"></div><button id="del" class="danger" disabled>删除</button><button id="undo" disabled>撤销</button>
+<span id="count"></span><div class="row" id="zoom"><button id="minus" aria-label="缩小">−</button><button id="fit">整页</button><button id="plus" aria-label="放大">＋</button></div>
+</nav>
+<p id="hint" role="status">正在读取本机任务…</p></div>
+<div id="wrap" hidden><div id="page"><img id="sheet" alt="待标注试卷" draggable="false"><div id="overlay"></div></div></div>
+<section hidden id="message"><h2 id="out"></h2><a href="/">返回实验清单</a></section>
+<script src="/timing.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), overlay=$('overlay'),img=$('sheet'),wrap=$('wrap');
+const id=Number(location.pathname.split('/').pop()),api='/api/page/'+id;
+const colors=['#1462ce','#ad5706','#08785e'],names=['题目','说明','答题区'];
+let task,state,cacheKey,historyList=[],tool=-1,chosen=-1,drag=null,zoom=1,ready=false,busy=false,done=false;
+const clip=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
+const seconds=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
+function note(s,err=false){$('hint').textContent=s;$('hint').className=err?'error':''}
+function clock(){
+ if(!ready||busy||done)return;
+ $('phase').textContent=state.start?'计时中':'未计时';
+ $('time').textContent=state.start?seconds(Math.max(0,Math.floor((Date.now()-state.start)/1000))):'00:00';
+}
+function resize(){
+ if(!ready||done)return;
+ const top=wrap.getBoundingClientRect().top;
+ document.documentElement.style.setProperty('--top',top+'px');
+ const fit=Math.min(wrap.clientWidth-30,Math.max(200,innerHeight-top-28)*img.naturalWidth/img.naturalHeight);
+ $('page').style.width=fit*zoom+'px';
+}
+function guidance(){
+ if(chosen>=0){
+  note('已选中'+names[state.boxes[chosen].c]+'框。拖动边角调整大小，按 Delete 删除，按 1 / 2 / 3 改类别。按 Esc 取消选择。');
+ }else if(tool<0)note('点框选中，拖动框或边角调整。补画时先点空白取消选择，再按 1 / 2 / 3。第一次实际改框才开始计时。');
+ else note('在试卷上拖动绘制「'+names[tool]+'」。按 V 选择或移动。首次有效画框从按下鼠标起计时。');
+}
+function draw(boxes=state.boxes){
+ overlay.replaceChildren();overlay.classList.toggle('select',tool<0);
+ $('select').setAttribute('aria-pressed',String(tool<0));
+ document.querySelectorAll('[data-tool]').forEach(b=>b.setAttribute('aria-pressed',String(tool===+b.dataset.tool)));
+ $('count').textContent=names.map((v,i)=>v+' '+boxes.filter(b=>b.c===i).length).join(' · ');
+ $('del').disabled=chosen<0;$('undo').disabled=!historyList.length;
+ $('submit').disabled=busy||!boxes.length||!!drag;
+ $('submit').textContent=task.previous?'另存本次标注':state.first||!task.boxes.length?'提交':'核对无改动';
+ // Smaller nested answer boxes remain selectable above larger question boxes.
+ boxes.map((b,i)=>({b,i})).sort((a,b)=>b.b.w*b.b.h-a.b.w*a.b.h).forEach(({b,i})=>{
+  const el=document.createElement('div');el.dataset.n=i;el.className='rect'+(chosen===i?' sel':'');
+  el.style.cssText='--c:'+colors[b.c]+';left:'+b.x+'%;top:'+b.y+'%;width:'+b.w+'%;height:'+b.h+'%';
+  if(chosen===i)for(const h of ['nw','ne','sw','se']){
+    let marker=document.createElement('span');marker.className='handle';marker.dataset.h=h;
+    marker.style.cssText='left:'+(h.endsWith('e')?100:0)+'%;top:'+(h.startsWith('s')?100:0)+'%;cursor:'+h+'-resize';
+    el.append(marker);
+  }
+  overlay.append(el);
+ });
+}
+function stash(){
+ try{localStorage.setItem(cacheKey,JSON.stringify(state))}catch{note('本浏览器无法保存草稿，请在当前页一次完成。',true)}
+}
+function apply(next,kind,at){
+ const old=state.boxes;
+ if(commit(state,next,kind,at)){
+  historyList.push(old);if(historyList.length>80)historyList.shift();
+  stash();clock();
+ }
+ draw();guidance();
+}
+function pick(c){
+ if(!ready||busy||drag||done)return;
+ if(chosen>=0&&c>=0){
+   const edited=state.boxes.map((b,i)=>i===chosen?{...b,c}:b);
+   apply(edited,'label',Date.now());return;
+ }
+ chosen=-1;tool=c;draw();guidance();
+}
+function remove(){
+ if(chosen<0||busy||drag||done)return;
+ const i=chosen;chosen=-1;apply(state.boxes.filter((_,j)=>i!==j),'delete',Date.now());
+}
+function undo(){
+ if(!historyList.length||busy||drag||done)return;
+ chosen=-1;state.boxes=historyList.pop();stash();draw();guidance();
+}
+function point(e){const r=overlay.getBoundingClientRect();return {x:clip((e.clientX-r.left)*100/r.width,0,100),y:clip((e.clientY-r.top)*100/r.height,0,100)}}
+overlay.onpointerdown=e=>{
+ if(!ready||busy||drag||done||e.button!==0||!e.isPrimary)return;
+ e.preventDefault();const p=point(e);let kind='draw',h=null;
+ if(tool<0){
+  const rect=e.target.closest('.rect');
+  if(!rect){chosen=-1;draw();guidance();return}
+  chosen=+rect.dataset.n;h=e.target.dataset.h;kind=h?'resize':'move';
+ }
+ drag={p,kind,h,at:Date.now(),id:e.pointerId,initial:state.boxes[chosen],px:e.clientX,py:e.clientY};
+ overlay.setPointerCapture(e.pointerId);draw();guidance();
+};
+function change(e){
+ const {p,kind,h,initial:b,px,py}=drag,q=point(e);
+ if(Math.hypot(e.clientX-px,e.clientY-py)<3)return state.boxes;
+ const result=state.boxes.slice();
+ if(kind==='move'){
+  result[chosen]={...b,x:clip(b.x+q.x-p.x,0,100-b.w),y:clip(b.y+q.y-p.y,0,100-b.h)};
+ }else{
+  const anchor=kind==='draw'?p:{x:h.endsWith('e')?b.x:b.x+b.w,y:h.startsWith('s')?b.y:b.y+b.h};
+  const w=Math.abs(q.x-anchor.x),height=Math.abs(q.y-anchor.y);
+  if(w*overlay.clientWidth<250||height*overlay.clientHeight<250)return state.boxes;
+  result[kind==='draw'?result.length:chosen]={x:Math.min(q.x,anchor.x),y:Math.min(q.y,anchor.y),w,h:height,c:kind==='draw'?tool:b.c};
+ }
+ return result;
+}
+overlay.onpointermove=e=>{if(drag&&drag.id===e.pointerId)draw(change(e))};
+overlay.onpointerup=e=>{
+ if(!drag||drag.id!==e.pointerId)return;
+ const next=change(e),d=drag;drag=null;apply(next,d.kind,d.at);
+};
+function cancel(){drag=null;draw();guidance()}
+overlay.onpointercancel=cancel;overlay.onlostpointercapture=()=>{if(drag)cancel()};
+$('select').onclick=()=>pick(-1);$('del').onclick=remove;$('undo').onclick=undo;
+document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>pick(+b.dataset.tool));
+document.addEventListener('keydown',e=>{
+ if(!ready||busy||done||e.repeat)return;
+ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){e.preventDefault();undo();return}
+ if(e.metaKey||e.ctrlKey||e.altKey)return;
+ if(e.key==='Escape'&&drag)cancel();
+ else if(['1','2','3'].includes(e.key))pick(+e.key-1);
+ else if(['v','V','Escape'].includes(e.key))pick(-1);
+ else if(['Delete','Backspace'].includes(e.key)){e.preventDefault();remove()}
+});
+for(const [k,n] of [['minus',-1],['plus',1],['fit',0]])$(k).onclick=()=>{zoom=n?clip(zoom+n*.5,1,5):1;resize()};
+window.addEventListener('resize',resize);
+function endScreen(text){
+ done=true;wrap.hidden=true;$('nav').style.display='none';$('submit').hidden=true;$('message').hidden=false;$('out').textContent=text;
+ $('phase').textContent='已提交';$('hint').hidden=true;
+}
+async function request(url,opts){
+ const r=await fetch(url,opts);
+ if(!r.ok){const err=await r.json().catch(()=>({}));throw new Error(err.detail||'无法连接标注服务，请确认服务正在运行。')}
+ return r.json();
+}
+$('submit').onclick=async()=>{
+ if(!ready||busy||done||drag||!state.boxes.length)return;
+ const record=finish(state,Date.now());
+ if(!state.first&&!confirm('确认已逐框检查且无需修改？本页不计入改框时长中位数。'))return;
+ if(task.previous&&!confirm('将另存一份重标记录。原来的标注与耗时会保留，新计时单独统计。'))return;
+ busy=true;draw();note('正在提交到 Label Studio…');
+ try{
+   const r=await request(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...record,rev:task.rev})});
+   endScreen('任务 '+id+' 已保存到 Label Studio');
+   $('time').textContent=r.seconds==null?'未改框':r.seconds.toFixed(1)+' 秒';
+   localStorage.removeItem(cacheKey);
+ }catch(err){if(!done){busy=false;draw();note(err.message,true)}}
+};
+(async()=>{
+ task=await request(api);$('name').textContent=task.arm+'　#'+id;
+ if(task.saved){endScreen('本页已完成，无需重复提交。');$('time').textContent=task.saved.seconds==null?'未改框':task.saved.seconds.toFixed(1)+' 秒';return}
+ cacheKey='pm-box-'+task.rev;
+ img.src=task.image;await img.decode();
+ state=session(task.boxes);try{const r=JSON.parse(localStorage.getItem(cacheKey));if(r?.start&&Array.isArray(r.boxes))state=r}catch{}
+ tool=task.arm==='预标注计时'?-1:0;
+ wrap.hidden=false;ready=true;draw();guidance();
+ if(task.previous)note('原提交已保留。本次从原始任务重新开始，仅另存后的新计时参与统计。');
+ if(task.drafts)note('原平台另有草稿，仍保留在 Label Studio。本次从初始试卷或预标注开始。');
+ if(state.start)note('已恢复本浏览器的标注进度和首次操作时间。');
+ resize();clock();setInterval(clock,250);
+})().catch(err=>note('无法载入此页。'+err.message,true));
+</script></body></html>

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PaperMind · 标注复核</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/editor/review.css"></head>
+<body>
+<header><strong>PaperMind</strong><b>标注复核</b><span id="version"></span><div class="grow"></div>
+<select id="sample" aria-label="选择试卷"></select><button id="run">开始识别</button><button id="queue">复核队列</button><button id="leave">返回演示</button></header>
+<main>
+<section id="stage">
+<div class="bar">
+<button id="move" aria-pressed="true">选择 / 移动</button><button id="draw">＋ 补画框</button>
+<button id="undo">撤销</button><button id="del">删除</button><div class="grow"></div>
+<button id="minus" aria-label="缩小">−</button><button id="fit">整页</button><button id="wide">适宽</button><button id="plus" aria-label="放大">＋</button>
+</div>
+<div id="view"><div id="sheet" hidden><img id="paper" alt="待复核的试卷" draggable="false"><svg id="overlay" xmlns="http://www.w3.org/2000/svg" aria-label="拖动绘制或修改标注框"></svg></div><span id="empty">正在连接本机识别工作台…</span></div>
+<footer id="legend"></footer>
+</section>
+<aside>
+<div class="flow"><span>识别</span><i></i><span>复核</span><i></i><span>入库</span><i></i><span>复训</span></div>
+<h1 id="name">试卷校正</h1><div id="meta"></div>
+<div id="tools">
+<div class="line"><b id="toolLabel">框选类型</b><select id="kind" aria-label="框选类型"><option>题目</option><option>说明</option><option>答题区</option><option>文字行</option></select></div>
+<label id="ocr" hidden>文字行内容<textarea id="text" rows="2" maxlength="1500"></textarea></label>
+<div id="hint"></div>
+</div>
+<div id="feedback">
+<div class="line"><b>错误类型</b><select id="issue" aria-label="错误类型"><option>漏检</option><option>误检</option><option>边界偏差</option><option>题目合并</option><option>题目拆分</option><option>文字错误</option><option>其他</option></select></div>
+<textarea id="comment" aria-label="复核备注" maxlength="500" rows="2" placeholder="位置或改正内容（选填）"></textarea>
+<button id="report">上报有误</button>
+</div>
+<div id="receipt" hidden><a id="ls" target="_blank" rel="noreferrer"></a><div id="reason"></div></div>
+<div id="confirm"><label><input type="checkbox" id="checked"> 已核对整页标注及文字</label>
+<button id="submit" class="solid">提交修正</button></div>
+<div role="status" id="note"></div>
+<div id="result" hidden><b id="resultTitle"></b><p id="resultBody"></p><button id="export">生成训练样本</button>
+<button id="train" class="solid">启动复训与验证</button><div id="trainState"></div>
+<button id="history" hidden>查看七版历史评估</button><br><br><a href="http://127.0.0.1:18082/?deploy" target="_blank" rel="noreferrer">查看模型发布与回滚 ↗</a></div>
+<button id="switch" hidden>切换到训练卷 051</button>
+</aside>
+</main>
+<dialog id="list"><div class="line"><h2>工作台复核队列</h2><button onclick="this.closest('dialog').close()">关闭</button></div><div id="rows"></div></dialog>
+<script src="/editor/review.js"></script></body></html>
