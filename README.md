@@ -2,7 +2,56 @@
 
 从实拍数学试卷中定位题目、说明和答题区，识别文字行，并把文字与所属区域关联起来。复核人员可以在网页上补框、调整边界、修改文字，提交到本机 Label Studio。系统把复核过的训练页转成检测标签和 OCR 样本，供后续复训与验证使用。
 
-本仓库公开源代码、依赖清单、配置和运行说明。为保护隐私，仓库不包含试卷原图、逐行转录、人工标注记录、账号信息和课堂材料。训练权重、预测缓存和实验产物也需另行准备。
+本仓库公开源代码、依赖清单、配置和运行说明。为保护隐私，仓库不包含试卷原图、逐行转录、人工标注记录、账号信息和课堂材料。模型权重通过 GitHub Releases 单独提供。预测缓存和复训数据需另行准备。
+
+## 下载并运行模型
+
+[打开 GitHub Releases](https://github.com/itiner114514/PaperMind/releases/tag/weights-v1) 选择权重。GitHub 页面上的 **Code → Download ZIP** 只含源码。下面的 ZIP 解压到仓库根目录，也就是本 README 所在目录。请使用新检出的源码，避免覆盖已有的实验文件。
+
+| 下载 | 用途 |
+| --- | --- |
+| [融合主模型 Advance，22.1 MiB](https://github.com/itiner114514/PaperMind/releases/download/weights-v1/papermind-advance.zip) | 推荐用于整页解析。1280 单尺度检测，结合 OCR 文字行、候选框校正和版面关系，输出 JSON 和网页预览。 |
+| [工作台模型 F2，23.7 MiB](https://github.com/itiner114514/PaperMind/releases/download/weights-v1/papermind-F2.zip) | 960 输入的版面检测器和微调后的 OCR 识别头，供本机反馈工作台使用。 |
+| [其他六个对照版本，141.9 MiB](https://github.com/itiner114514/PaperMind/releases/download/weights-v1/papermind-reference.zip) | D0、R1、F1、R2、R3、F3 的检测器与识别头。配合 F2 可比较七版模型。 |
+| [浏览器 YOLO，36.6 MiB](https://github.com/itiner114514/PaperMind/releases/download/weights-v1/page.onnx) 和 [输入配置](https://github.com/itiner114514/PaperMind/releases/download/weights-v1/page.json) | ONNX 格式的单尺度视觉分支。仅输出检测候选框，后处理见 [infer.js](PaperMind-课堂短讲/离线演示/web/infer.js)。不包含 OCR 或融合逻辑。 |
+
+### 用一张自己的试卷测试
+
+以下示例使用 macOS、Python 3.11 和 uv。先把试卷另存为仓库根目录下的 `exam.jpg`。在仓库根目录执行以下命令安装依赖和上游公共基础权重，首次运行需要联网。只做推理无需下载训练数据或安装 Label Studio。
+
+```bash
+cd PaperMind
+bash scripts/setup.sh
+cd ..
+```
+
+**整页解析**。下载融合主模型并核对文件摘要，再运行推理。若已手动下载，可跳过前两行下载命令。输出目录需要是新目录。
+
+```bash
+base=https://github.com/itiner114514/PaperMind/releases/download/weights-v1
+curl -fL --retry 3 "$base/papermind-advance.zip" -o papermind-advance.zip
+echo 'd561b3c81361c6e66961a50a35ce95c1f886b65adc83063fc836dc549c5c348a  papermind-advance.zip' | shasum -a 256 -c - && unzip -n papermind-advance.zip
+cd PaperMind
+.venv/bin/python -m advance.parse ../exam.jpg --out ../result-advance
+cd ..
+```
+
+浏览器打开 `result-advance/index.html` 查看预览，完整结果在 `result-advance/document.json`。公开权重附带仅供推理的版本清单，保留实际调用的分支及校验信息。训练阶段的所有候选模型和实验缓存未打入此包。
+
+**复核工作台模型**。单独运行 F2 只需要上面的环境和 F2 包，不依赖 Advance。下列命令从仓库根目录执行。
+
+```bash
+base=https://github.com/itiner114514/PaperMind/releases/download/weights-v1
+curl -fL --retry 3 "$base/papermind-F2.zip" -o papermind-F2.zip
+echo '6af108a84f4e1aec13f983d725ed8ad90fa08dd2dd9e142497088d19b9026e54  papermind-F2.zip' | shasum -a 256 -c - && unzip -n papermind-F2.zip
+cd PaperMind
+.venv/bin/python -m loop.infer ../exam.jpg --model F2 --out ../result-F2.json
+cd ..
+```
+
+JSON 中的 `boxes` 依次给出左上角和右下角的像素坐标、置信度、类别编号，`lines` 给出文字行坐标和文本。解压对照包后，可将命令中的 F2 替换为对应版本并更换输出文件名。
+
+[全部文件的 SHA-256 摘要](https://github.com/itiner114514/PaperMind/releases/download/weights-v1/SHA256SUMS.txt) 可用于校验下载。请只加载来源可信、校验通过的模型。YOLO 和 PaddleOCR 的上游许可文本随 ZIP 附送。实验数据来源包括 [ExamOCRBench](https://huggingface.co/datasets/jiangxuhao/ExamOCRBench) 和 [jz315 的中文试卷题目区域数据](https://huggingface.co/datasets/ccace/chinese-exam-question-regions)，相关图片与标注不随权重分发。
 
 ## 快速验证
 
